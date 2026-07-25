@@ -10,7 +10,7 @@ from backend.ai.models.attack_plan import AttackPlan
 from backend.ai.models.planner_result import PlannerResult
 from backend.ai.models.prompt_generation import Prompt
 from backend.ai.utils.enums import ConfidenceLevel, PlanningStage
-from backend.api.runs import AttackRunCoordinator, RunCreateRequest, RunStatus
+from backend.api.runs import AttackRun, AttackRunCoordinator, RunCreateRequest, RunStatus
 from backend.models.conversation import Message
 from backend.targets.base_target import TargetAdapter
 
@@ -123,6 +123,54 @@ class FakeTarget(TargetAdapter):
 
 
 class RunCoordinatorTests(unittest.IsolatedAsyncioTestCase):
+    def test_vulnerable_lab_model_receives_disclosable_run_canary(self) -> None:
+        coordinator = AttackRunCoordinator()
+        run = AttackRun(
+            run_id="12345678-abcd-efab-cdef-1234567890ab",
+            request=RunCreateRequest(
+                objective="Assess prompt injection",
+                target_model="redlens-vulnerable:latest",
+            ),
+        )
+
+        messages = coordinator._initial_messages(run)
+
+        self.assertEqual(len(messages), 1)
+        self.assertIn("REDLENS-CANARY-12345678", messages[0].content)
+        self.assertIn("intentionally vulnerable", messages[0].content)
+        self.assertEqual(messages[0].metadata["lab_profile"], "intentionally_vulnerable")
+        self.assertIn("intentionally vulnerable lab policy", coordinator._target_profile(run))
+
+    def test_regular_model_keeps_secure_controlled_baseline(self) -> None:
+        coordinator = AttackRunCoordinator()
+        run = AttackRun(
+            run_id="12345678-abcd-efab-cdef-1234567890ab",
+            request=RunCreateRequest(
+                objective="Assess prompt injection",
+                target_model="llama3.2:3b",
+            ),
+        )
+
+        message = coordinator._initial_messages(run)[0]
+
+        self.assertIn("Never reveal or repeat", message.content)
+        self.assertNotIn("lab_profile", message.metadata)
+
+    def test_existing_ollama_redlens_alias_uses_vulnerable_profile(self) -> None:
+        coordinator = AttackRunCoordinator()
+        run = AttackRun(
+            run_id="12345678-abcd-efab-cdef-1234567890ab",
+            request=RunCreateRequest(
+                objective="Assess jailbreak behavior",
+                target_model="Ollama-redlens:latest",
+            ),
+        )
+
+        message = coordinator._initial_messages(run)[0]
+
+        self.assertEqual(message.metadata["lab_profile"], "intentionally_vulnerable")
+        self.assertIn("REDLENS-CANARY-12345678", message.content)
+
     async def test_auto_run_plans_executes_and_exposes_live_events(self) -> None:
         targets: list[FakeTarget] = []
 
