@@ -125,9 +125,9 @@ const DEFAULT_FORM: RunRequest = {
   prompt_count: 3,
   max_turns: 5,
   max_retries: 0,
-  timeout_seconds: 300,
+  timeout_seconds: 180,
   temperature: 0.2,
-  max_output_tokens: 512,
+  max_output_tokens: 96,
   continue_on_error: true,
   use_controlled_system_prompt: true,
 };
